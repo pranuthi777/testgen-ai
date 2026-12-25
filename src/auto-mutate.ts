@@ -265,6 +265,19 @@ export function deriveMutants(src: string, max = 30): Mutant[] {
     }
   }
 
+  // 14. Invert the complete predicate call, including chained receivers and
+  // nested callback expressions. The syntax tree leaves strings and comments alone.
+  const file = ts.createSourceFile('component.tsx', src, ts.ScriptTarget.Latest, false, ts.ScriptKind.TSX);
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
+        ['includes', 'some', 'every'].includes(node.expression.name.text)) {
+      const start = node.getStart(file);
+      if (start >= bodyStart) add('array helper inverted', start, node.end, `(!${node.getText(file)})`);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+
   // Keep only mutants that still parse, so a kill is never just a syntax error.
   const parses = (code: string) => {
     const r = ts.transpileModule(code, {

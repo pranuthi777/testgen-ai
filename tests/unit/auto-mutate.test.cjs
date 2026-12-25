@@ -251,3 +251,24 @@ test('unknown variant is ignored', async ({ page }) => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('inverts boolean collection calls without changing strings or losing operands', () => {
+  const src = `
+    export function List({ items, selected }) {
+      const hint = "items.includes(selected)";
+      if (items.some(item => item.active)) return null;
+      return <div>{items.includes(selected) && items.every(item => ok(item))}</div>;
+    }`;
+  const checks = deriveMutants(src).filter(m => m.op === 'array helper inverted');
+  assert.deepEqual(checks.map(m => m.replacement), [
+    '(!items.some(item => item.active))',
+    '(!items.includes(selected))',
+    '(!items.every(item => ok(item)))',
+  ]);
+  for (const mutant of checks) {
+    // Negation retains every identifier, unlike a deletion.
+    assert.deepEqual(mutant.touched, []);
+    assert.ok(mutant.affected.includes('items'));
+  }
+  assert.ok(checks[1].affected.includes('selected'));
+});
