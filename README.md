@@ -64,6 +64,39 @@ npx ts-node src/cli.ts verify MyModal \
 
 > **Note:** `testgen verify` temporarily edits the target component file to apply each mutant and always restores it in a `finally` block (and on `SIGINT`/`SIGTERM`/`SIGHUP`). Commit or stash local changes before running it.
 
+### Verify an external React project with Playwright Component Testing
+
+Build TestGenAI with `npm run build` in its checkout. Then **change into the
+React project**. The example assumes a sibling checkout named `testgen-ai`
+and an existing Playwright CT setup. Adjust the paths to your project.
+
+Use `defineConfig`, `test` and `expect` from `@playwright/experimental-ct-react`.
+The CT config's `testDir` must include the spec (here, `./src`). Keep the
+CT mounting page at `playwright/index.html`. Check the spec on its own first:
+
+```bash
+npx playwright test -c playwright-ct.config.ts src/Badge.spec.tsx
+
+node ../testgen-ai/dist/cli.js verify Badge \
+  --file src/Badge.tsx \
+  --spec src/Badge.spec.tsx \
+  --max 2 \
+  --test-cmd "npx playwright test -c playwright-ct.config.ts src/Badge.spec.tsx --reporter=json --output=ct-artifacts" \
+  --out reports/verify-Badge.json
+```
+
+TestGenAI runs `--test-cmd` as written for the baseline and each mutant.
+Include the spec in that command even when you pass `--spec`. On each run
+TestGenAI sets `PLAYWRIGHT_JSON_OUTPUT_NAME` to the absolute path where it
+will read Playwright's JSON report. Let the JSON reporter write there,
+including when a test fails. A wrapper must forward the environment variable.
+Printing JSON to stdout or overriding the reporter's output file can leave
+the verifier with no test results.
+
+`--output=ct-artifacts` keeps Playwright's temporary files separate from the
+JSON report. `--out` saves TestGenAI's final mutation report. Check that the
+baseline shows your passing tests before interpreting the mutation score.
+
 ### GitHub Action
 
 ```yaml
