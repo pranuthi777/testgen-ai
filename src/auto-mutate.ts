@@ -326,16 +326,21 @@ export function findSuspects(
   // Naming affixes that say nothing about behaviour: onChange, setCount, handleClick, isOpen, atMax.
   const AFFIX = new Set(['set', 'handle', 'has', 'get', 'should']);
   const split = (x: string) => x.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/).filter(w => w.length >= 3);
+  // An attribute name like aria-label does not claim that a visible label was checked.
+  // Exclude it from word frequencies too, so genuine label claims stay distinctive.
+  const titleWords = (title: string) => split(title.replace(/\baria-[a-z]+\b/gi, ' '));
   const compWords = new Set(split(component));
   // A word in most of the suite's titles ("item" in an Accordion suite) is
   // the component's vocabulary, not a specific claim: it is no evidence.
   const stem = (w: string) => w.replace(/s$/, '');
   const df = new Map<string, number>();
-  for (const t of green) for (const w of new Set(split(t).map(stem))) df.set(w, (df.get(w) ?? 0) + 1);
+  for (const t of green) for (const w of new Set(titleWords(t).map(stem))) df.set(w, (df.get(w) ?? 0) + 1);
   const common = (w: string) => (df.get(stem(w)) ?? 0) > Math.max(2, 0.4 * green.length);
   const suspects: Suspect[] = [];
   for (const t of green) {
-    const words = split(t).filter(w => !STOP.has(w) && !compWords.has(w) && !common(w));
+    const distinctive = (w: string) => !STOP.has(w) && !compWords.has(w) && !common(w);
+    const words = titleWords(t).filter(distinctive);
+    const ariaWords = split(t).filter(distinctive);
     // Identifiers this test has already shown it checks: it killed a mutant
     // that removed them. A surviving mutant of the same identifier elsewhere
     // (another handler, another branch) is a coverage gap, not a lie.
@@ -381,7 +386,8 @@ export function findSuspects(
         // `onPageChange` needs "page" AND "change", `max` needs "max…".
         const parts = split(id).filter(p => !STOP.has(p) && !compWords.has(p) && !AFFIX.has(p));
         if (!parts.length) continue;
-        const matchOf = (p: string) => words.find(w => w === p || (p.length >= 3 && w.startsWith(p)) || (w.length >= 4 && p.startsWith(w)));
+        const claims = parts.includes('aria') ? ariaWords : words;
+        const matchOf = (p: string) => claims.find(w => w === p || (p.length >= 3 && w.startsWith(p)) || (w.length >= 4 && p.startsWith(w)));
         const hit = parts.every(p => matchOf(p)) ? matchOf(parts[parts.length - 1]) : undefined;
         if (hit) {
           suspects.push({ test: t, mutant: m.id, op: m.op, word: hit, identifier: id, line: m.line });
