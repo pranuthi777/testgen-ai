@@ -82,6 +82,36 @@ test('findSuspects flags passing test claiming deleted guard identifier', () => 
   assert.equal(suspects[0].op, 'guard removed');
 });
 
+test('findSuspects distinguishes aria-label from a visible label', () => {
+  const src = 'export const Rating = ({ label }) => <div aria-label="Stars"><span>{label}</span></div>';
+  const mutants = deriveMutants(src, 10);
+  const dropped = mutants.find(m => m.op === 'rendered value dropped' && m.touched.includes('label'));
+  assert.ok(dropped);
+  const results = [{ ...dropped, killed: false }];
+  const titles = [
+    'The star buttons have descriptive aria-label attributes',
+    'Updates the ARIA-LABEL',
+    'Has an aria-labelledby reference',
+    'Shows the visible label alongside aria-label'
+  ];
+  assert.deepEqual(findSuspects('Rating', [titles[0]], results, mutants), []);
+  const suspects = findSuspects('Rating', titles, results, mutants);
+  assert.deepEqual(suspects.map(s => s.test), [titles[3]]);
+
+  const ariaProp = { ...dropped, touched: ['ariaLabel'] };
+  const ariaSuspects = findSuspects('Rating', [titles[0]], results, [ariaProp]);
+  assert.equal(ariaSuspects[0].identifier, 'ariaLabel');
+});
+
+test('findSuspects keeps boundary claims in titles containing ARIA attributes', () => {
+  const mutants = deriveMutants(SAMPLE_COUNTER, 30);
+  const guard = mutants.find(m => m.op === 'guard removed' && m.touched.includes('max'));
+  assert.ok(guard);
+  const title = 'Updates aria-label when the value reaches the maximum';
+  const suspects = findSuspects('Counter', [title], [{ ...guard, killed: false }], mutants);
+  assert.equal(suspects[0].identifier, 'max');
+});
+
 test('findSuspects ignores changed prop default when fixture overrides it', () => {
   const src = `
 export const Tooltip = ({ delay = 200, text }: { delay?: number; text: string }) => {
